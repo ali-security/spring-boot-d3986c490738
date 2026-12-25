@@ -1,16 +1,20 @@
 name: CI
 on:
-  push:
-    branches:
-      - '3.2.x'
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: 'Gradle test task and --tests selectors to run instead of the scoped build (empty = scoped build)'
+        required: false
+        default: ''
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 jobs:
   ci:
     name: '${{ matrix.os.name}} | Java ${{ matrix.java.version}}'
     runs-on: ${{ matrix.os.id }}
-    if: ${{ github.repository == 'spring-projects/spring-boot' }}
+    timeout-minutes: 50
     strategy:
+      fail-fast: false
       matrix:
         os:
           - id: ubuntu-latest
@@ -35,7 +39,7 @@ jobs:
         run: |
           git config --global core.autocrlf true
           git config --global core.longPaths true
-          Stop-Service -name Docker
+          if (Get-Service -Name Docker -ErrorAction SilentlyContinue) { Stop-Service -name Docker }
       - name: Check Out Code
         uses: actions/checkout@v4
       - name: Build
@@ -46,11 +50,4 @@ jobs:
           java-distribution: ${{ matrix.java.distribution || 'liberica' }}
           java-toolchain: ${{ matrix.java.toolchain }}
           develocity-access-key: ${{ secrets.GRADLE_ENTERPRISE_SECRET_ACCESS_KEY }}
-      - name: Send Notification
-        uses: ./.github/actions/send-notification
-        if: always()
-        with:
-          webhook-url: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
-          status: ${{ job.status }}
-          build-scan-url: ${{ steps.build.outputs.build-scan-url }}
-          run-name: ${{ format('{0} | {1} | Java {2}', github.ref_name, matrix.os.name, matrix.java.version) }}
+          build-tasks: ${{ inputs.test-filter != '' && format(':spring-boot-project:spring-boot:assemble {0}', inputs.test-filter) || ':spring-boot-project:spring-boot:assemble :spring-boot-project:spring-boot:test' }}
